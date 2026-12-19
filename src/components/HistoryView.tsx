@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { History, RotateCcw, Search } from 'lucide-react';
 import { ACTION_TYPE_LABELS, type Car, type MaintenanceLog } from '../types';
 import { formatCurrency, formatDateAr, formatKm, toTimestampMs } from '../utils/maintenance';
+import { CarConditionBadge, formatDateTimeAr } from './CarConditionBadge';
 
 interface HistoryViewProps {
   cars: Car[];
@@ -185,12 +186,27 @@ export function HistoryView({ cars, logs }: HistoryViewProps) {
                     <h3 className="text-sm font-bold text-slate-900 sm:text-base">
                       {log.partTypeName}
                     </h3>
+                    {log.actionType === 'car_status_changed' &&
+                      log.previousCondition &&
+                      log.newCondition && (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-600">
+                          <span>من</span>
+                          <CarConditionBadge condition={log.previousCondition} size="sm" />
+                          <span aria-hidden="true">←</span>
+                          <span>إلى</span>
+                          <CarConditionBadge condition={log.newCondition} size="sm" solid />
+                        </div>
+                      )}
                     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600">
                       <span className="font-medium">{log.carName}</span>
                       <span aria-hidden="true">·</span>
                       <span>{ACTION_TYPE_LABELS[log.actionType]}</span>
                       <span aria-hidden="true">·</span>
-                      <span className="tabular-nums">{formatDateAr(log.eventDate)}</span>
+                      <span className="tabular-nums">
+                        {log.actionType === 'car_status_changed'
+                          ? formatDateTimeAr(log.createdAt)
+                          : formatDateAr(log.eventDate)}
+                      </span>
                     </div>
                   </div>
                   <div className="text-left">

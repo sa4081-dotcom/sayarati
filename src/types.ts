@@ -1,22 +1,29 @@
 export type MaintenanceStatus = 'overdue' | 'soon' | 'healthy';
 
+export type CarCondition = 'healthy' | 'broken' | 'workshop' | 'maintenance';
+
 export type LogActionType =
   | 'part_added'
   | 'part_replaced'
   | 'part_updated'
   | 'odometer_updated'
   | 'car_added'
-  | 'car_updated';
+  | 'car_updated'
+  | 'car_status_changed';
 
 export interface Car {
   id: string;
   ownerId: string;
   name: string;
+  brand?: string;
+  modelName?: string;
   model: string;
   year: number;
   plateNumber: string;
   currentOdometer: number;
+  condition?: CarCondition;
   hasPhoto: boolean;
+  autoPhotoUrl?: string;
   notes: string;
   createdAt: string;
   updatedAt: string;
@@ -58,6 +65,8 @@ export interface MaintenanceLog {
   cost: number;
   workshopName: string;
   notes: string;
+  previousCondition?: CarCondition;
+  newCondition?: CarCondition;
   createdAt: string;
 }
 
@@ -77,6 +86,8 @@ export interface AccountData {
   carPhotos: Record<string, string>;
   parts: Part[];
   customPartTypes: CustomPartType[];
+  customBrands?: string[];
+  customModels?: Record<string, string[]>;
   logs: MaintenanceLog[];
   exportedAt?: string;
 }
@@ -110,12 +121,22 @@ export const ACTION_TYPE_LABELS: Record<LogActionType, string> = {
   odometer_updated: 'تحديث العداد',
   car_added: 'إضافة سيارة',
   car_updated: 'تعديل سيارة',
+  car_status_changed: 'تغيير حالة السيارة',
 };
 
 export const STATUS_LABELS: Record<MaintenanceStatus, string> = {
   overdue: 'متأخرة',
   soon: 'قريبة',
   healthy: 'سليمة',
+};
+
+export const CAR_CONDITIONS: CarCondition[] = ['healthy', 'broken', 'workshop', 'maintenance'];
+
+export const CAR_CONDITION_LABELS: Record<CarCondition, string> = {
+  healthy: 'سليمة',
+  broken: 'عطلان',
+  workshop: 'في الورشة',
+  maintenance: 'تحت الصيانة',
 };
 
 export const FIELD_LIMITS = {

@@ -166,6 +166,8 @@ export function createEmptyAccountData(email: string): AccountData {
     carPhotos: {},
     parts: [],
     customPartTypes: [],
+    customBrands: [],
+    customModels: {},
     logs: [],
   };
 }
@@ -187,6 +189,11 @@ export function loadAccountData(email: string): AccountData {
     carPhotos: raw.carPhotos && typeof raw.carPhotos === 'object' ? raw.carPhotos : {},
     parts: Array.isArray(raw.parts) ? raw.parts : [],
     customPartTypes: Array.isArray(raw.customPartTypes) ? raw.customPartTypes : [],
+    customBrands: Array.isArray(raw.customBrands) ? raw.customBrands : [],
+    customModels:
+      raw.customModels && typeof raw.customModels === 'object' && !Array.isArray(raw.customModels)
+        ? raw.customModels
+        : {},
     logs: Array.isArray(raw.logs) ? raw.logs : [],
   };
 }
@@ -200,6 +207,8 @@ export function saveAccountData(email: string, data: AccountData): void {
     carPhotos: data.carPhotos,
     parts: data.parts,
     customPartTypes: data.customPartTypes,
+    customBrands: data.customBrands ?? [],
+    customModels: data.customModels ?? {},
     logs: data.logs,
   });
 }
@@ -361,6 +370,25 @@ export function importAccountBackupFromText(email: string, jsonText: string): Im
     }
   }
 
+  // Merge Custom Brands & Models (non-destructive)
+  const mergedBrandsSet = new Set<string>(current.customBrands ?? []);
+  if (Array.isArray(parsed.customBrands)) {
+    for (const b of parsed.customBrands) {
+      if (typeof b === 'string' && b.trim()) mergedBrandsSet.add(b.trim());
+    }
+  }
+  const mergedModels: Record<string, string[]> = { ...(current.customModels ?? {}) };
+  if (isRecord(parsed.customModels)) {
+    for (const [brandKey, list] of Object.entries(parsed.customModels)) {
+      if (!Array.isArray(list)) continue;
+      const set = new Set<string>(mergedModels[brandKey] ?? []);
+      for (const m of list) {
+        if (typeof m === 'string' && m.trim()) set.add(m.trim());
+      }
+      mergedModels[brandKey] = Array.from(set);
+    }
+  }
+
   const mergedData: AccountData = {
     version: 1,
     email: normalized,
@@ -368,6 +396,8 @@ export function importAccountBackupFromText(email: string, jsonText: string): Im
     carPhotos: mergedPhotos,
     parts: Array.from(partsMap.values()),
     customPartTypes: mergedTypes,
+    customBrands: Array.from(mergedBrandsSet),
+    customModels: mergedModels,
     logs: Array.from(logsMap.values()),
   };
 

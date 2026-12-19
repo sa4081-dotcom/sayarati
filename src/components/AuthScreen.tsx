@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { CarFront, Eye, EyeOff, Loader2, ShieldCheck } from 'lucide-react';
 import { loginLocalAccount, registerLocalAccount } from '../services/localStore';
 import { LOGIN_HERO_IMAGE } from '../utils/maintenance';
+import { DeveloperFooter } from './DeveloperFooter';
 import { PWAInstallButton } from './PWAInstallButton';
 
 interface AuthScreenProps {
@@ -171,9 +172,12 @@ export function AuthScreen({ onAuthenticated }: AuthScreenProps) {
           </div>
         </div>
 
-        <p className="text-center text-xs text-slate-500 lg:text-right">
-          يمكنك تصدير نسخة احتياطية واستيرادها في أي وقت لنقل بياناتك إلى جوال جديد.
-        </p>
+        <div className="space-y-2">
+          <p className="text-center text-xs text-slate-500">
+            يمكنك تصدير نسخة احتياطية واستيرادها في أي وقت لنقل بياناتك إلى جوال جديد.
+          </p>
+          <DeveloperFooter />
+        </div>
       </div>
 
       {/* Desktop Visual Hero Column */}

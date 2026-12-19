@@ -1,7 +1,9 @@
 import {
+  CAR_CONDITION_LABELS,
   FIELD_LIMITS,
   type AccountData,
   type Car,
+  type CarCondition,
   type LogActionType,
   type MaintenanceLog,
   type Part,
@@ -20,12 +22,18 @@ import { loadAccountData, saveAccountData } from './localStore';
 export interface SaveCarInput {
   ownerId: string;
   name: string;
+  brand?: string;
+  modelName?: string;
   model: string;
   year: number;
   plateNumber: string;
   currentOdometer: number;
+  condition?: CarCondition;
   notes: string;
   photoDataUrl?: string | null;
+  autoPhotoUrl?: string;
+  saveCustomBrand?: boolean;
+  saveCustomModel?: boolean;
   existingCar?: Car | null;
 }
 
@@ -52,16 +60,27 @@ export function saveCar(input: SaveCarInput): { carId: string; data: AccountData
 
   const data = loadAccountData(input.ownerId);
   const hasPhoto = hasNewPhoto || Boolean(input.existingCar?.hasPhoto) || Boolean(data.carPhotos[carId]);
+  const brand = input.brand ? clampString(input.brand, 60) : input.existingCar?.brand;
+  const modelName = input.modelName ? clampString(input.modelName, 60) : input.existingCar?.modelName;
+  const autoPhotoUrl =
+    input.autoPhotoUrl !== undefined ? input.autoPhotoUrl : input.existingCar?.autoPhotoUrl;
+
+  const previousCondition: CarCondition = input.existingCar?.condition ?? 'healthy';
+  const nextCondition: CarCondition = input.condition ?? previousCondition;
 
   const carRecord: Car = {
     id: carId,
     ownerId: input.ownerId,
     name,
+    brand,
+    modelName,
     model,
     year,
     plateNumber,
     currentOdometer,
+    condition: nextCondition,
     hasPhoto,
+    autoPhotoUrl,
     notes,
     createdAt: input.existingCar?.createdAt ?? nowIso,
     updatedAt: nowIso,
@@ -74,6 +93,18 @@ export function saveCar(input: SaveCarInput): { carId: string; data: AccountData
   const carPhotos = { ...data.carPhotos };
   if (hasNewPhoto && input.photoDataUrl) {
     carPhotos[carId] = input.photoDataUrl;
+  }
+
+  const customBrands = [...(data.customBrands ?? [])];
+  if (input.saveCustomBrand && brand && !customBrands.includes(brand)) {
+    customBrands.push(brand);
+  }
+  const customModels: Record<string, string[]> = { ...(data.customModels ?? {}) };
+  if (input.saveCustomModel && brand && modelName) {
+    const existingList = customModels[brand] ?? [];
+    if (!existingList.includes(modelName)) {
+      customModels[brand] = [...existingList, modelName];
+    }
   }
 
   const actionType: LogActionType = isEdit ? 'car_updated' : 'car_added';
@@ -98,15 +129,101 @@ export function saveCar(input: SaveCarInput): { carId: string; data: AccountData
     createdAt: nowIso,
   };
 
+  const newLogs: MaintenanceLog[] = [];
+  if (isEdit && previousCondition !== nextCondition) {
+    newLogs.push({
+      id: makeSafeId('log'),
+      ownerId: input.ownerId,
+      carId,
+      carName: name,
+      partId: '',
+      partTypeName: 'تغيير حالة السيارة',
+      actionType: 'car_status_changed',
+      eventDate: today,
+      odometer: currentOdometer,
+      previousOdometer: currentOdometer,
+      intervalKm: 0,
+      intervalMonths: 0,
+      nextDueDate: '',
+      nextDueOdometer: 0,
+      cost: 0,
+      workshopName: '',
+      notes: `تغيرت حالة السيارة من "${CAR_CONDITION_LABELS[previousCondition]}" إلى "${CAR_CONDITION_LABELS[nextCondition]}"`,
+      previousCondition,
+      newCondition: nextCondition,
+      createdAt: new Date(Date.now() + 1).toISOString(),
+    });
+  }
+  newLogs.push(logEntry);
+
   const nextData: AccountData = {
     ...data,
     cars,
     carPhotos,
-    logs: [logEntry, ...data.logs],
+    customBrands,
+    customModels,
+    logs: [...newLogs, ...data.logs],
   };
 
   saveAccountData(input.ownerId, nextData);
   return { carId, data: nextData };
+}
+
+export function updateCarCondition(
+  ownerId: string,
+  car: Car,
+  newCondition: CarCondition,
+  noteRaw = '',
+): AccountData {
+  const data = loadAccountData(ownerId);
+  const storedCar = data.cars.find((c) => c.id === car.id) ?? car;
+  const previousCondition: CarCondition = storedCar.condition ?? 'healthy';
+
+  if (previousCondition === newCondition) {
+    return data;
+  }
+
+  const nowIso = new Date().toISOString();
+  const today = getTodayIso();
+  const note = clampString(noteRaw, FIELD_LIMITS.notes);
+
+  const cars = data.cars.map((c) =>
+    c.id === car.id ? { ...c, condition: newCondition, updatedAt: nowIso } : c,
+  );
+
+  const logEntry: MaintenanceLog = {
+    id: makeSafeId('log'),
+    ownerId,
+    carId: storedCar.id,
+    carName: clampString(storedCar.name, FIELD_LIMITS.carName),
+    partId: '',
+    partTypeName: 'تغيير حالة السيارة',
+    actionType: 'car_status_changed',
+    eventDate: today,
+    odometer: storedCar.currentOdometer,
+    previousOdometer: storedCar.currentOdometer,
+    intervalKm: 0,
+    intervalMonths: 0,
+    nextDueDate: '',
+    nextDueOdometer: 0,
+    cost: 0,
+    workshopName: '',
+    notes:
+      note ||
+      `تغيرت حالة السيارة من "${CAR_CONDITION_LABELS[previousCondition]}" إلى "${CAR_CONDITION_LABELS[newCondition]}"`,
+    previousCondition,
+    newCondition,
+    createdAt: nowIso,
+  };
+
+  const nextData: AccountData = {
+    ...data,
+    cars,
+    logs: [logEntry, ...data.logs],
+  };
+
+  saveAccountData(ownerId, nextData);
+  return nextData;
 }
 
 export function updateCarOdometer(

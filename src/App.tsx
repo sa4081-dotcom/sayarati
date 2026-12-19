@@ -14,8 +14,11 @@ import {
   Plus,
 } from 'lucide-react';
 import {
+  CAR_CONDITIONS,
+  CAR_CONDITION_LABELS,
   type AccountData,
   type Car,
+  type CarCondition,
   type MaintenanceStatus,
   type Part,
 } from './types';
@@ -25,18 +28,29 @@ import {
   getActiveSessionEmail,
   loadAccountData,
 } from './services/localStore';
+import { updateCarCondition } from './services/maintenanceService';
 import {
-  DEFAULT_CAR_IMAGE,
+  getFallbackImageForCar,
+  resolveCarDisplayImage,
+} from './data/carCatalog';
+import {
   evaluateCarStatus,
   evaluatePartStatus,
   formatKm,
   toTimestampMs,
 } from './utils/maintenance';
+import {
+  CAR_CONDITION_STYLES,
+  CarConditionBadge,
+  CarConditionQuickPicker,
+  getCarCondition,
+} from './components/CarConditionBadge';
 import { AlertsView } from './components/AlertsView';
 import { AuthScreen } from './components/AuthScreen';
 import { BackupModal } from './components/BackupModal';
 import { CarDetailView } from './components/CarDetailView';
 import { CarFormModal } from './components/CarFormModal';
+import { DeveloperFooter } from './components/DeveloperFooter';
 import { HistoryView } from './components/HistoryView';
 import { OdometerModal } from './components/OdometerModal';
 import { PartFormModal } from './components/PartFormModal';
@@ -54,6 +68,10 @@ export default function App() {
 
   const [activeTab, setActiveTab] = useState<Tab>('dashboard');
   const [selectedCarId, setSelectedCarId] = useState<string | null>(null);
+  const [conditionFilter, setConditionFilter] = useState<'all' | CarCondition>('all');
+  const [statusNotice, setStatusNotice] = useState<{ text: string; condition: CarCondition } | null>(
+    null,
+  );
 
   const [carModalOpen, setCarModalOpen] = useState(false);
   const [editingCar, setEditingCar] = useState<Car | null>(null);
@@ -121,6 +139,42 @@ export default function App() {
     () => (selectedCarId ? cars.find((c) => c.id === selectedCarId) ?? null : null),
     [cars, selectedCarId],
   );
+
+  const conditionCounts = useMemo(() => {
+    const counts: Record<CarCondition, number> = {
+      healthy: 0,
+      broken: 0,
+      workshop: 0,
+      maintenance: 0,
+    };
+    for (const car of cars) {
+      counts[getCarCondition(car)] += 1;
+    }
+    return counts;
+  }, [cars]);
+
+  const filteredCars = useMemo(() => {
+    if (conditionFilter === 'all') return cars;
+    return cars.filter((car) => getCarCondition(car) === conditionFilter);
+  }, [cars, conditionFilter]);
+
+  useEffect(() => {
+    if (!statusNotice) return;
+    const timer = window.setTimeout(() => setStatusNotice(null), 2600);
+    return () => window.clearTimeout(timer);
+  }, [statusNotice]);
+
+  const handleQuickConditionChange = (car: Car, nextCondition: CarCondition) => {
+    if (!activeEmail) return;
+    const current = getCarCondition(car);
+    if (current === nextCondition) return;
+    const nextData = updateCarCondition(activeEmail, car, nextCondition);
+    setAccountData(nextData);
+    setStatusNotice({
+      text: `تم تغيير حالة "${car.name}" إلى: ${CAR_CONDITION_LABELS[nextCondition]}`,
+      condition: nextCondition,
+    });
+  };
 
   const openAddCar = () => {
     setEditingCar(null);
@@ -247,6 +301,7 @@ export default function App() {
             onBack={() => setSelectedCarId(null)}
             onEditCar={() => openEditCar(selectedCar)}
             onUpdateOdometer={() => setOdoModalCar(selectedCar)}
+            onChangeCondition={(next) => handleQuickConditionChange(selectedCar, next)}
             onAddPart={() =>
               setPartModal({ open: true, car: selectedCar, mode: 'add', existingPart: null })
             }
@@ -340,11 +395,87 @@ export default function App() {
 
             {/* Cars Grid */}
             <section className="space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <h2 className="text-lg font-bold text-slate-900">
-                  سياراتي <span className="tabular-nums text-slate-500">({cars.length})</span>
+                  سياراتي{' '}
+                  <span className="tabular-nums text-slate-500">
+                    ({conditionFilter === 'all' ? cars.length : `${filteredCars.length} / ${cars.length}`})
+                  </span>
                 </h2>
               </div>
+
+              {/* Car Condition Filter Bar */}
+              {cars.length > 0 && (
+                <div
+                  role="tablist"
+                  aria-label="فلترة السيارات حسب الحالة"
+                  className="flex items-center gap-2 overflow-x-auto pb-1"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={conditionFilter === 'all'}
+                    onClick={() => setConditionFilter('all')}
+                    className={`inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3.5 text-xs font-bold transition ${
+                      conditionFilter === 'all'
+                        ? 'border-slate-900 bg-slate-900 text-white shadow-sm'
+                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <span>الكل</span>
+                    <span
+                      className={`tabular-nums rounded-full px-1.5 py-0.5 text-[11px] ${
+                        conditionFilter === 'all'
+                          ? 'bg-white/20 text-white'
+                          : 'bg-slate-100 text-slate-600'
+                      }`}
+                    >
+                      {cars.length}
+                    </span>
+                  </button>
+
+                  {CAR_CONDITIONS.map((cond) => {
+                    const active = conditionFilter === cond;
+                    const style = CAR_CONDITION_STYLES[cond];
+                    const count = conditionCounts[cond];
+                    return (
+                      <button
+                        key={cond}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setConditionFilter(cond)}
+                        className={`inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-3.5 text-xs font-bold transition ${
+                          active ? style.activeBtn : style.inactiveBtn
+                        }`}
+                      >
+                        <span
+                          aria-hidden="true"
+                          className={`inline-block h-2.5 w-2.5 rounded-full ${
+                            active
+                              ? cond === 'maintenance'
+                                ? 'bg-amber-950'
+                                : 'bg-white'
+                              : style.dot
+                          }`}
+                        />
+                        <span>{CAR_CONDITION_LABELS[cond]}</span>
+                        <span
+                          className={`tabular-nums rounded-full px-1.5 py-0.5 text-[11px] ${
+                            active
+                              ? cond === 'maintenance'
+                                ? 'bg-amber-950/15 text-amber-950'
+                                : 'bg-white/20 text-white'
+                              : 'bg-slate-100 text-slate-700'
+                          }`}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
               {cars.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center sm:p-14">
@@ -364,14 +495,29 @@ export default function App() {
                     <span>إضافة سيارة جديدة</span>
                   </button>
                 </div>
+              ) : filteredCars.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-8 text-center">
+                  <p className="text-sm font-bold text-slate-800">
+                    لا توجد سيارات بحالة "{conditionFilter === 'all' ? '' : CAR_CONDITION_LABELS[conditionFilter]}" حالياً.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setConditionFilter('all')}
+                    className="mt-3 inline-flex h-10 items-center justify-center rounded-xl bg-slate-900 px-4 text-xs font-semibold text-white transition hover:bg-slate-800"
+                  >
+                    عرض كل السيارات
+                  </button>
+                </div>
               ) : (
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-                  {cars.map((car) => {
+                  {filteredCars.map((car) => {
                     const carParts = partsByCar[car.id] ?? [];
                     const overallStatus: MaintenanceStatus =
                       carParts.length > 0
                         ? evaluateCarStatus(carParts, car.currentOdometer)
                         : 'healthy';
+                    const condition = getCarCondition(car);
+                    const condStyle = CAR_CONDITION_STYLES[condition];
 
                     let cOverdue = 0;
                     let cSoon = 0;
@@ -384,17 +530,37 @@ export default function App() {
                     }
 
                     const borderClass =
-                      overallStatus === 'overdue'
-                        ? 'border-rose-200'
-                        : overallStatus === 'soon'
-                          ? 'border-amber-200'
-                          : 'border-slate-200';
+                      condition !== 'healthy'
+                        ? condStyle.cardBorder
+                        : overallStatus === 'overdue'
+                          ? 'border-rose-200'
+                          : overallStatus === 'soon'
+                            ? 'border-amber-200'
+                            : 'border-slate-200';
 
                     return (
                       <article
                         key={car.id}
                         className={`flex flex-col overflow-hidden rounded-2xl border bg-white transition hover:shadow-md ${borderClass}`}
                       >
+                        {/* Colored Top Status Strip */}
+                        <div
+                          className={`flex items-center justify-between gap-2 px-3.5 py-1.5 text-xs font-bold ${condStyle.overlayStrip}`}
+                        >
+                          <span className="inline-flex items-center gap-1.5">
+                            <span
+                              aria-hidden="true"
+                              className={`inline-block h-2.5 w-2.5 rounded-full ${
+                                condition === 'maintenance' ? 'bg-amber-950' : 'bg-white'
+                              }`}
+                            />
+                            <span>حالة السيارة: {CAR_CONDITION_LABELS[condition]}</span>
+                          </span>
+                          <span className="text-[11px] font-medium opacity-90">
+                            تغيير سريع بالأسفل
+                          </span>
+                        </div>
+
                         <button
                           type="button"
                           onClick={() => {
@@ -404,9 +570,16 @@ export default function App() {
                           className="group relative h-40 w-full overflow-hidden bg-slate-100 text-right"
                         >
                           <img
-                            src={carPhotos[car.id] || DEFAULT_CAR_IMAGE}
+                            key={resolveCarDisplayImage(car, carPhotos[car.id])}
+                            src={resolveCarDisplayImage(car, carPhotos[car.id])}
                             alt={car.name}
                             referrerPolicy="no-referrer"
+                            onError={(e) => {
+                              const img = e.currentTarget;
+                              if (img.dataset.fallbackApplied) return;
+                              img.dataset.fallbackApplied = '1';
+                              img.src = getFallbackImageForCar(car);
+                            }}
                             className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
                           />
                           <div className="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/15 to-transparent" />
@@ -419,8 +592,23 @@ export default function App() {
                           </div>
                         </button>
 
-                        <div className="flex flex-1 flex-col justify-between gap-4 p-4">
-                          <div className="flex items-start justify-between gap-3">
+                        <div className="flex flex-1 flex-col justify-between gap-3.5 p-4">
+                          {/* One-tap Car Condition Switcher */}
+                          <div className="space-y-1.5">
+                            <div className="flex items-center justify-between">
+                              <span className="text-[11px] font-semibold text-slate-500">
+                                الحالة (تغيير بضغطة واحدة)
+                              </span>
+                              <CarConditionBadge condition={condition} size="sm" />
+                            </div>
+                            <CarConditionQuickPicker
+                              compact
+                              value={condition}
+                              onChange={(next) => handleQuickConditionChange(car, next)}
+                            />
+                          </div>
+
+                          <div className="flex items-start justify-between gap-3 border-t border-slate-100 pt-3">
                             <div>
                               <p className="text-xs text-slate-500">العداد الحالي</p>
                               <p className="tabular-nums mt-0.5 text-lg font-bold text-slate-900">
@@ -494,6 +682,8 @@ export default function App() {
         )}
       </main>
 
+      <DeveloperFooter />
+
       {/* Fixed Mobile Bottom Tab Bar */}
       <nav
         aria-label="التنقل الرئيسي"
@@ -559,6 +749,8 @@ export default function App() {
         ownerId={activeEmail}
         editingCar={editingCar}
         existingPhotoUrl={editingCar ? carPhotos[editingCar.id] ?? null : null}
+        customBrands={accountData.customBrands ?? []}
+        customModels={accountData.customModels ?? {}}
         onClose={() => setCarModalOpen(false)}
         onDataChange={setAccountData}
       />
@@ -627,6 +819,28 @@ export default function App() {
                 إلغاء
               </button>
             </div>
+          </div>
+        </div>
+      )}
+      {/* One-tap status change toast */}
+      {statusNotice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="pointer-events-none fixed inset-x-0 bottom-20 z-50 flex justify-center px-4 md:bottom-6"
+        >
+          <div
+            className={`inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-xs font-bold shadow-lg sm:text-sm ${
+              CAR_CONDITION_STYLES[statusNotice.condition].overlayStrip
+            }`}
+          >
+            <span
+              aria-hidden="true"
+              className={`h-2.5 w-2.5 rounded-full ${
+                statusNotice.condition === 'maintenance' ? 'bg-amber-950' : 'bg-white'
+              }`}
+            />
+            <span>{statusNotice.text}</span>
           </div>
         </div>
       )}

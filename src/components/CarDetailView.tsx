@@ -12,18 +12,29 @@ import {
 import {
   ACTION_TYPE_LABELS,
   type Car,
+  type CarCondition,
   type MaintenanceLog,
   type MaintenanceStatus,
   type Part,
 } from '../types';
 import {
-  DEFAULT_CAR_IMAGE,
+  getFallbackImageForCar,
+  resolveCarDisplayImage,
+} from '../data/carCatalog';
+import {
   evaluatePartStatus,
   formatCurrency,
   formatDateAr,
   formatKm,
   toTimestampMs,
 } from '../utils/maintenance';
+import {
+  CAR_CONDITION_STYLES,
+  CarConditionBadge,
+  CarConditionQuickPicker,
+  formatDateTimeAr,
+  getCarCondition,
+} from './CarConditionBadge';
 import { ModalSheet } from './ModalSheet';
 import { StatusLabel } from './StatusLabel';
 
@@ -35,6 +46,7 @@ interface CarDetailViewProps {
   onBack: () => void;
   onEditCar: () => void;
   onUpdateOdometer: () => void;
+  onChangeCondition: (next: CarCondition) => void;
   onAddPart: () => void;
   onReplacePart: (part: Part) => void;
   onEditPart: (part: Part) => void;
@@ -48,12 +60,25 @@ export function CarDetailView({
   onBack,
   onEditCar,
   onUpdateOdometer,
+  onChangeCondition,
   onAddPart,
   onReplacePart,
   onEditPart,
 }: CarDetailViewProps) {
   const [statusFilter, setStatusFilter] = useState<'all' | MaintenanceStatus>('all');
   const [historyPart, setHistoryPart] = useState<Part | null>(null);
+  const [showStatusLogs, setShowStatusLogs] = useState(false);
+
+  const carCondition = getCarCondition(car);
+  const condStyle = CAR_CONDITION_STYLES[carCondition];
+
+  const statusLogs = useMemo(() => {
+    return logs
+      .filter((l) => l.carId === car.id && l.actionType === 'car_status_changed')
+      .sort((a, b) => toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt));
+  }, [logs, car.id]);
+
+  const latestStatusLog = statusLogs[0] ?? null;
 
   const evaluatedParts = useMemo(() => {
     const rank: Record<MaintenanceStatus, number> = { overdue: 0, soon: 1, healthy: 2 };
@@ -113,14 +138,65 @@ export function CarDetailView({
         </button>
       </div>
 
+      {/* Large Prominent Car Condition Banner at Top */}
+      <section className={`overflow-hidden rounded-2xl border-2 p-4 sm:p-5 ${condStyle.bannerBg} ${condStyle.bannerBorder}`}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className={`text-sm font-bold ${condStyle.bannerText}`}>حالة السيارة الآن:</span>
+            <CarConditionBadge condition={carCondition} size="lg" solid />
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowStatusLogs(true)}
+            className="inline-flex h-10 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300/80 bg-white/90 px-3 text-xs font-bold text-slate-800 transition hover:bg-white"
+          >
+            <History className="h-4 w-4" />
+            <span>سجل الحالات ({statusLogs.length})</span>
+          </button>
+        </div>
+
+        {latestStatusLog && (
+          <div className={`mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-medium ${condStyle.bannerText}`}>
+            <span>آخر تغيير:</span>
+            {latestStatusLog.previousCondition && latestStatusLog.newCondition ? (
+              <span className="inline-flex items-center gap-1.5">
+                <CarConditionBadge condition={latestStatusLog.previousCondition} size="sm" />
+                <span aria-hidden="true">←</span>
+                <CarConditionBadge condition={latestStatusLog.newCondition} size="sm" />
+              </span>
+            ) : (
+              <span>{latestStatusLog.notes}</span>
+            )}
+            <span aria-hidden="true">·</span>
+            <span className="tabular-nums opacity-85">
+              {formatDateTimeAr(latestStatusLog.createdAt)}
+            </span>
+          </div>
+        )}
+
+        <div className="mt-4">
+          <p className={`mb-2 text-xs font-semibold ${condStyle.bannerText}`}>
+            تغيير حالة السيارة بضغطة واحدة:
+          </p>
+          <CarConditionQuickPicker value={carCondition} onChange={onChangeCondition} />
+        </div>
+      </section>
+
       {/* Car Header Card */}
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
         <div className="grid grid-cols-1 lg:grid-cols-12 lg:items-stretch">
           <div className="relative h-48 bg-slate-100 lg:col-span-5 lg:h-full lg:min-h-[220px]">
             <img
-              src={photoUrl || DEFAULT_CAR_IMAGE}
+              key={resolveCarDisplayImage(car, photoUrl)}
+              src={resolveCarDisplayImage(car, photoUrl)}
               alt={car.name}
               referrerPolicy="no-referrer"
+              onError={(e) => {
+                const img = e.currentTarget;
+                if (img.dataset.fallbackApplied) return;
+                img.dataset.fallbackApplied = '1';
+                img.src = getFallbackImageForCar(car);
+              }}
               className="h-full w-full object-cover"
             />
           </div>
@@ -437,6 +513,45 @@ export function CarDetailView({
                     </span>
                   </p>
                 )}
+                {log.notes && (
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{log.notes}</p>
+                )}
+              </li>
+            ))}
+          </ol>
+        )}
+      </ModalSheet>
+      {/* Per-Car Status History Sheet */}
+      <ModalSheet
+        open={showStatusLogs}
+        onClose={() => setShowStatusLogs(false)}
+        title={`سجل حالة السيارة: ${car.name}`}
+        subtitle="كل تغييرات حالة السيارة بالتاريخ والوقت، محفوظة للأبد"
+      >
+        {statusLogs.length === 0 ? (
+          <p className="py-6 text-center text-sm text-slate-500">
+            لم يتم تغيير حالة هذه السيارة بعد. عند الضغط على أي حالة بالأعلى سيتم تسجيلها هنا مع الوقت والتاريخ.
+          </p>
+        ) : (
+          <ol className="divide-y divide-slate-100">
+            {statusLogs.map((log) => (
+              <li key={log.id} className="py-3.5 first:pt-0">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {log.previousCondition && log.newCondition ? (
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-700">
+                      <span>من</span>
+                      <CarConditionBadge condition={log.previousCondition} size="sm" />
+                      <span aria-hidden="true">←</span>
+                      <span>إلى</span>
+                      <CarConditionBadge condition={log.newCondition} size="sm" solid />
+                    </div>
+                  ) : (
+                    <span className="text-sm font-bold text-slate-900">{log.partTypeName}</span>
+                  )}
+                  <span className="tabular-nums text-xs text-slate-500">
+                    {formatDateTimeAr(log.createdAt)}
+                  </span>
+                </div>
                 {log.notes && (
                   <p className="mt-1.5 text-xs leading-relaxed text-slate-600">{log.notes}</p>
                 )}
