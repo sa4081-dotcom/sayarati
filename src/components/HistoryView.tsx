@@ -200,7 +200,7 @@ export function HistoryView({ cars, logs }: HistoryViewProps) {
                     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600">
                       <span className="font-medium">{log.carName}</span>
                       <span aria-hidden="true">·</span>
-                      <span>{ACTION_TYPE_LABELS[log.actionType]}</span>
+                      <span>{ACTION_TYPE_LABELS[log.actionType] ?? 'تحديث'}</span>
                       <span aria-hidden="true">·</span>
                       <span className="tabular-nums">
                         {log.actionType === 'car_status_changed'

@@ -114,8 +114,9 @@ export function CarConditionBadge({
   size = 'sm',
   solid = false,
 }: CarConditionBadgeProps) {
-  const style = CAR_CONDITION_STYLES[condition];
-  const label = CAR_CONDITION_LABELS[condition];
+  const safeCondition: CarCondition = CAR_CONDITION_STYLES[condition] ? condition : 'healthy';
+  const style = CAR_CONDITION_STYLES[safeCondition];
+  const label = CAR_CONDITION_LABELS[safeCondition];
 
   if (solid) {
     const sizeCls =
@@ -168,6 +169,7 @@ export function CarConditionQuickPicker({
   compact = false,
   ariaLabelPrefix = 'تغيير حالة السيارة إلى',
 }: CarConditionQuickPickerProps) {
+  const safeValue: CarCondition = CAR_CONDITION_STYLES[value] ? value : 'healthy';
   return (
     <div
       role="group"
@@ -175,7 +177,7 @@ export function CarConditionQuickPicker({
       className={compact ? 'grid grid-cols-4 gap-1.5' : 'grid grid-cols-2 gap-2 sm:grid-cols-4'}
     >
       {CAR_CONDITIONS.map((cond) => {
-        const active = value === cond;
+        const active = safeValue === cond;
         const style = CAR_CONDITION_STYLES[cond];
         const label = CAR_CONDITION_LABELS[cond];
         return (

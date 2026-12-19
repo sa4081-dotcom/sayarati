@@ -482,7 +482,7 @@ export function CarDetailView({
               <li key={log.id} className="py-3.5 first:pt-0">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-sm font-bold text-slate-900">
-                    {ACTION_TYPE_LABELS[log.actionType]}
+                    {ACTION_TYPE_LABELS[log.actionType] ?? 'تحديث'}
                   </span>
                   <span className="tabular-nums text-xs text-slate-500">
                     {formatDateAr(log.eventDate)}

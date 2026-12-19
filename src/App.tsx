@@ -98,15 +98,19 @@ export default function App() {
   }, [activeEmail]);
 
   const cars = useMemo(() => {
-    return [...accountData.cars].sort(
-      (a, b) => toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt),
+    const list = Array.isArray(accountData?.cars) ? accountData.cars : [];
+    return [...list].sort(
+      (a, b) => toTimestampMs(b?.createdAt) - toTimestampMs(a?.createdAt),
     );
-  }, [accountData.cars]);
+  }, [accountData?.cars]);
 
-  const parts = accountData.parts;
-  const logs = accountData.logs;
-  const customTypes = accountData.customPartTypes;
-  const carPhotos = accountData.carPhotos;
+  const parts = Array.isArray(accountData?.parts) ? accountData.parts : [];
+  const logs = Array.isArray(accountData?.logs) ? accountData.logs : [];
+  const customTypes = Array.isArray(accountData?.customPartTypes) ? accountData.customPartTypes : [];
+  const carPhotos =
+    accountData?.carPhotos && typeof accountData.carPhotos === 'object'
+      ? accountData.carPhotos
+      : {};
 
   const partsByCar = useMemo(() => {
     const map: Record<string, Part[]> = {};

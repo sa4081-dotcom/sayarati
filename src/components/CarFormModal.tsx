@@ -113,7 +113,8 @@ export function CarFormModal({
     setCustomPreview(existingPhotoUrl ?? null);
 
     if (editingCar) {
-      const savedBrand = editingCar.brand || findBrandEntry(editingCar.model.split(' ')[0])?.ar || '';
+      const safeModelText = editingCar.model || '';
+      const savedBrand = editingCar.brand || findBrandEntry(safeModelText.split(' ')[0])?.ar || '';
       const brandExists = savedBrand && allBrands.some((b) => b.value === savedBrand);
       if (brandExists) {
         setSelectedBrand(savedBrand);
@@ -132,13 +133,13 @@ export function CarFormModal({
           setCustomModelText(savedModel);
         } else {
           setSelectedModel(CUSTOM_VALUE);
-          setCustomModelText(editingCar.model);
+          setCustomModelText(safeModelText);
         }
       } else {
         setSelectedBrand(CUSTOM_VALUE);
-        setCustomBrandText(savedBrand || editingCar.model.split(' ')[0] || '');
+        setCustomBrandText(savedBrand || safeModelText.split(' ')[0] || '');
         setSelectedModel(CUSTOM_VALUE);
-        setCustomModelText(editingCar.modelName || editingCar.model);
+        setCustomModelText(editingCar.modelName || safeModelText);
       }
       setYear(String(Math.min(2026, Math.max(1990, editingCar.year))));
       setName(editingCar.name);
